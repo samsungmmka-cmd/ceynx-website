@@ -1,5 +1,5 @@
 import { newsletterSchema } from "@/lib/lead-schema";
-import { insertRow, rateLimited } from "@/lib/leads-store";
+import { rateLimited, sendLeadEmail } from "@/lib/lead-email";
 
 export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -18,7 +18,8 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Please enter a valid email address." }, { status: 422 });
   }
   try {
-    await insertRow("newsletter", { email: parsed.data.email.toLowerCase() });
+    const email = parsed.data.email.toLowerCase();
+    await sendLeadEmail(`New newsletter subscriber: ${email}`, [["Email", email]], email);
   } catch (err) {
     console.error(err);
     return Response.json({ ok: false, error: "Subscription is unavailable right now." }, { status: 503 });

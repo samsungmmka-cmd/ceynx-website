@@ -1,5 +1,5 @@
 import { leadSchema } from "@/lib/lead-schema";
-import { insertRow, rateLimited } from "@/lib/leads-store";
+import { rateLimited, sendLeadEmail } from "@/lib/lead-email";
 
 export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -24,18 +24,21 @@ export async function POST(request: Request) {
 
   const lead = parsed.data;
   try {
-    await insertRow("leads", {
-      kind: lead.kind,
-      name: lead.name,
-      email: lead.email,
-      company: lead.company || null,
-      phone: lead.phone || null,
-      interest: lead.interest,
-      budget: lead.budget ?? null,
-      message: lead.message,
-      page_path: lead.pagePath ?? null,
-      user_agent: request.headers.get("user-agent")?.slice(0, 300) ?? null,
-    });
+    await sendLeadEmail(
+      `New ${lead.kind} enquiry from ${lead.name}: ${lead.interest}`,
+      [
+        ["Name", lead.name],
+        ["Email", lead.email],
+        ["Company", lead.company],
+        ["Phone", lead.phone],
+        ["Interest", lead.interest],
+        ["Budget", lead.budget],
+        ["Message", lead.message],
+        ["Page", lead.pagePath],
+        ["Browser", request.headers.get("user-agent")?.slice(0, 300) ?? undefined],
+      ],
+      lead.email,
+    );
   } catch (err) {
     console.error(err);
     return Response.json(

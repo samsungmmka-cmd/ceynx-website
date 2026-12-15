@@ -12,7 +12,7 @@ Company website for **CEYNX** — SaaS platforms, AI agents and custom software.
 | 3D hero | Three.js, lazy-loaded only on capable desktops; static SVG globe for everyone else |
 | Fonts | Inter via `next/font/google`, downloaded at build time and self-hosted (no requests to Google from visitors) |
 | Forms | Shared validation (`zod/mini`) in the browser and the API |
-| Leads | Supabase table via REST |
+| Leads | Emailed to `LEAD_NOTIFY_TO` through Resend; nothing is stored |
 | Hosting | Designed for Vercel (any Node.js host works) |
 
 ## Getting started
@@ -55,21 +55,23 @@ All copy lives in typed files, so no page code needs touching for most changes:
 Mark an unreleased platform feature with `soon: true` to show a "Coming soon" badge.
 Proof blocks (stats, logos, case studies) stay hidden until you add real entries.
 
-## Lead storage (Supabase)
+## Lead delivery (email)
 
-1. Run `supabase/migrations/20261106000000_create_leads.sql` in your Supabase project (SQL editor or `supabase db push`).
-   It creates `ceynx_leads` and `ceynx_newsletter_subscribers` with insert-only access for the public key.
-2. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as **server-only** environment variables
-   (optionally `SUPABASE_SERVICE_ROLE_KEY` instead). View enquiries in the Supabase Table Editor.
+Contact-form and newsletter submissions are not stored. Each one is emailed to `LEAD_NOTIFY_TO`
+through [Resend](https://resend.com), with the visitor's address as reply-to.
 
-Without storage configured, development logs submissions to the console and production returns a clear
-error so no enquiry is silently lost. Row Level Security allows inserts only; nobody can read the tables through the API.
+1. Verify `ceynx.com` as a sending domain in Resend and create an API key.
+2. Set these **server-only** environment variables: `RESEND_API_KEY`, `LEAD_NOTIFY_FROM`
+   (e.g. `CEYNX Website <noreply@ceynx.com>`) and `LEAD_NOTIFY_TO` (comma-separated; defaults to the contact email).
+
+Without email configured, development logs submissions to the console and production returns a clear
+error to the visitor, so no enquiry is silently lost.
 
 ## Live deployment
 
 - **Site:** https://ceynx-website.vercel.app (Vercel team "driver", project `ceynx-website`, functions in `syd1`)
-- **Leads:** Supabase project "samsungmmka-cmd's Project", tables `ceynx_leads` and `ceynx_newsletter_subscribers`
-- **Env vars set in Vercel:** `NEXT_PUBLIC_SITE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
+- **Leads:** emailed to `LEAD_NOTIFY_TO` through Resend
+- **Env vars needed in Vercel:** `NEXT_PUBLIC_SITE_URL`, `RESEND_API_KEY`, `LEAD_NOTIFY_FROM`, `LEAD_NOTIFY_TO`
 - Production is public; preview deployments stay behind Vercel Authentication.
 
 ## Deploying to Vercel
