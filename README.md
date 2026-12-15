@@ -12,7 +12,7 @@ Company website for **CEYNX** — SaaS platforms, AI agents and custom software.
 | 3D hero | Three.js, lazy-loaded only on capable desktops; static SVG globe for everyone else |
 | Fonts | Inter via `next/font/google`, downloaded at build time and self-hosted (no requests to Google from visitors) |
 | Forms | Shared validation (`zod/mini`) in the browser and the API |
-| Leads | Supabase table via REST, optional Resend email notification |
+| Leads | Supabase table via REST, email to contact@ceynx.com over SMTP |
 | Hosting | Designed for Vercel (any Node.js host works) |
 
 ## Getting started

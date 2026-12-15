@@ -1,15 +1,16 @@
 import "server-only";
 
 /**
- * Persists submissions to Supabase over its REST API (no SDK needed) and optionally
- * sends an email notification through Resend. Server-side env vars:
+ * Persists submissions to Supabase over its REST API (no SDK needed), then emails
+ * each one over SMTP (any mail provider). Server-side env vars:
  *   SUPABASE_URL                      -> project URL
  *   SUPABASE_PUBLISHABLE_KEY          -> insert-only access via RLS (default setup)
  *   SUPABASE_SERVICE_ROLE_KEY         -> optional; used instead when set
- *   RESEND_API_KEY    -> enables email notification of each submission (Resend)
- *   LEAD_NOTIFY_FROM  -> sender on a Resend-verified domain, e.g. "CEYNX Website <noreply@ceynx.com>"
+ *   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS -> outgoing mail server of the sending mailbox
+ *   LEAD_NOTIFY_FROM  -> optional sender, e.g. "CEYNX Website <you@example.com>"; defaults to SMTP_USER
  *   LEAD_NOTIFY_TO    -> optional, comma-separated; defaults to the site contact email (contact@ceynx.com)
  */
+import nodemailer from "nodemailer";
 import { site } from "@/lib/site";
 type Row = Record<string, unknown>;
 
@@ -60,15 +61,17 @@ export async function notifyTeam(
   lines: [string, string | undefined][],
   replyTo?: string,
 ) {
-  const apiKey = process.env.RESEND_API_KEY;
+  const host = process.env.SMTP_HOST;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const port = Number(process.env.SMTP_PORT || 465);
   const to = (process.env.LEAD_NOTIFY_TO || site.contact.email)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const from = process.env.LEAD_NOTIFY_FROM;
-  if (!apiKey || !from || to.length === 0) {
+  if (!host || !user || !pass || to.length === 0) {
     if (process.env.NODE_ENV === "production") {
-      console.warn("Lead email not sent: RESEND_API_KEY or LEAD_NOTIFY_FROM is not set");
+      console.warn("Lead email not sent: SMTP_HOST, SMTP_USER or SMTP_PASS is not set");
     }
     return;
   }
@@ -79,22 +82,25 @@ export async function notifyTeam(
     .join("");
   const text = filled.map(([k, v]) => `${k}:\n${v}`).join("\n\n");
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to,
-        subject: subject.replace(/[\r\n]+/g, " ").slice(0, 200),
-        html,
-        text,
-        ...(replyTo ? { reply_to: replyTo } : {}),
-      }),
-      cache: "no-store",
+    const transport = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+      connectionTimeout: 10_000,
+      socketTimeout: 15_000,
     });
-    if (!res.ok) console.error(`Lead notification failed: ${res.status} ${await res.text()}`);
+    await transport.sendMail({
+      from: process.env.LEAD_NOTIFY_FROM || `CEYNX Website <${user}>`,
+      to,
+      replyTo,
+      subject: subject.replace(/[\r\n]+/g, " ").slice(0, 200),
+      html,
+      text,
+    });
   } catch (err) {
-    console.error("Lead notification failed", err);
+    // The lead is already saved in the database, so a mail failure is logged, not shown to the visitor.
+    console.error("Lead notification email failed", err);
   }
 }
 
