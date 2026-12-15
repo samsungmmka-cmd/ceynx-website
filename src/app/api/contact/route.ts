@@ -2,7 +2,10 @@ import { leadSchema } from "@/lib/lead-schema";
 import { insertRow, rateLimited } from "@/lib/leads-store";
 
 export async function POST(request: Request) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
   if (rateLimited(`contact:${ip}`)) {
     return Response.json({ ok: false, error: "Too many requests. Please try again later." }, { status: 429 });
   }

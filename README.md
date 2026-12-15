@@ -65,6 +65,21 @@ Proof blocks (stats, logos, case studies) stay hidden until you add real entries
 Without storage configured, development logs submissions to the console and production returns a clear
 error so no enquiry is silently lost. Row Level Security allows inserts only; nobody can read the tables through the API.
 
+## Hosting on Cloudflare Workers
+
+The site runs on Cloudflare Workers through the OpenNext adapter (`@opennextjs/cloudflare`).
+Config: `wrangler.jsonc` (worker name `ceynx-website`) and `open-next.config.ts`.
+
+- `npm run preview` — build and run locally in the Workers runtime (secrets from `.dev.vars`)
+- `npm run deploy` — build and deploy with Wrangler (needs `wrangler login` or `CLOUDFLARE_API_TOKEN`)
+
+Cloudflare dashboard → Workers & Pages → Create → Import a repository (Workers Builds):
+- Build command: `npx opennextjs-cloudflare build` · Deploy command: `npx opennextjs-cloudflare deploy`
+- Build variables: `NODE_VERSION=22`, plus any `NEXT_PUBLIC_*` values (inlined at build time)
+- Worker → Settings → Variables and secrets: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (secret)
+- Worker → Settings → Domains & Routes: custom domains `www.ceynx.com` and `ceynx.com`
+  (`ceynx.com` is redirected to `www.ceynx.com` by `next.config.ts`)
+
 ## Live deployment
 
 - **Site:** https://ceynx-website.vercel.app (Vercel team "driver", project `ceynx-website`, functions in `syd1`)
