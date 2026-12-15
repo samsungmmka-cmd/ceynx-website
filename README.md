@@ -12,7 +12,7 @@ Company website for **CEYNX** — SaaS platforms, AI agents and custom software.
 | 3D hero | Three.js, lazy-loaded only on capable desktops; static SVG globe for everyone else |
 | Fonts | Inter via `next/font/google`, downloaded at build time and self-hosted (no requests to Google from visitors) |
 | Forms | Shared validation (`zod/mini`) in the browser and the API |
-| Leads | Supabase table via REST, optional Resend email notification |
+| Leads | Supabase table via REST |
 | Hosting | Designed for Vercel (any Node.js host works) |
 
 ## Getting started
@@ -61,7 +61,6 @@ Proof blocks (stats, logos, case studies) stay hidden until you add real entries
    It creates `ceynx_leads` and `ceynx_newsletter_subscribers` with insert-only access for the public key.
 2. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as **server-only** environment variables
    (optionally `SUPABASE_SERVICE_ROLE_KEY` instead). View enquiries in the Supabase Table Editor.
-3. Optional email alerts: set `RESEND_API_KEY`, `LEAD_NOTIFY_TO`, `LEAD_NOTIFY_FROM`.
 
 Without storage configured, development logs submissions to the console and production returns a clear
 error so no enquiry is silently lost. Row Level Security allows inserts only; nobody can read the tables through the API.
