@@ -1,17 +1,11 @@
 import "server-only";
 
 /**
- * Persists submissions to Supabase over its REST API (no SDK needed), then emails
- * each one over SMTP (any mail provider). Server-side env vars:
+ * Persists submissions to Supabase over its REST API (no SDK needed). Server-side env vars:
  *   SUPABASE_URL                      -> project URL
  *   SUPABASE_PUBLISHABLE_KEY          -> insert-only access via RLS (default setup)
  *   SUPABASE_SERVICE_ROLE_KEY         -> optional; used instead when set
- *   SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS -> outgoing mail server of the sending mailbox
- *   LEAD_NOTIFY_FROM  -> optional sender, e.g. "CEYNX Website <you@example.com>"; defaults to SMTP_USER
- *   LEAD_NOTIFY_TO    -> optional, comma-separated; defaults to the site contact email (contact@ceynx.com)
  */
-import nodemailer from "nodemailer";
-import { site } from "@/lib/site";
 type Row = Record<string, unknown>;
 
 const tables = {
@@ -45,63 +39,32 @@ export async function insertRow(table: keyof typeof tables, row: Row): Promise<"
   };
   // Legacy JWT keys also go in Authorization; new sb_publishable_/sb_secret_ keys must not.
   if (key.startsWith("eyJ")) headers.Authorization = `Bearer ${key}`;
-  const res = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${tables[table]}`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(row),
-    cache: "no-store",
-  });
-  if (res.status === 409) return "duplicate";
-  if (!res.ok) throw new Error(`Supabase insert failed: ${res.status} ${await res.text()}`);
-  return "ok";
-}
-
-export async function notifyTeam(
-  subject: string,
-  lines: [string, string | undefined][],
-  replyTo?: string,
-) {
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const port = Number(process.env.SMTP_PORT || 465);
-  const to = (process.env.LEAD_NOTIFY_TO || site.contact.email)
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (!host || !user || !pass || to.length === 0) {
-    if (process.env.NODE_ENV === "production") {
-      console.warn("Lead email not sent: SMTP_HOST, SMTP_USER or SMTP_PASS is not set");
+  const endpoint = `${url.replace(/\/$/, "")}/rest/v1/${tables[table]}`;
+  const body = JSON.stringify(row);
+  // Supabase's gateway occasionally answers 5xx (e.g. 520/522/526) or drops the connection
+  // for a moment; retry those so a visitor's message isn't lost. 4xx errors are not retried.
+  const attempts = 3;
+  let lastError = "";
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body,
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.status === 409) return "duplicate";
+      if (res.ok) return "ok";
+      lastError = `${res.status} ${(await res.text()).slice(0, 500)}`;
+      if (res.status < 500) break;
+    } catch (err) {
+      lastError = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     }
-    return;
+    console.warn(`Supabase insert into ${tables[table]} failed (attempt ${i}/${attempts}): ${lastError}`);
+    if (i < attempts) await new Promise((r) => setTimeout(r, 400 * i));
   }
-  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const filled = lines.filter(([, v]) => v) as [string, string][];
-  const html = filled
-    .map(([k, v]) => `<p><strong>${esc(k)}:</strong><br>${esc(String(v)).replace(/\n/g, "<br>")}</p>`)
-    .join("");
-  const text = filled.map(([k, v]) => `${k}:\n${v}`).join("\n\n");
-  try {
-    const transport = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: { user, pass },
-      connectionTimeout: 10_000,
-      socketTimeout: 15_000,
-    });
-    await transport.sendMail({
-      from: process.env.LEAD_NOTIFY_FROM || `CEYNX Website <${user}>`,
-      to,
-      replyTo,
-      subject: subject.replace(/[\r\n]+/g, " ").slice(0, 200),
-      html,
-      text,
-    });
-  } catch (err) {
-    // The lead is already saved in the database, so a mail failure is logged, not shown to the visitor.
-    console.error("Lead notification email failed", err);
-  }
+  throw new Error(`Supabase insert into ${tables[table]} failed: ${lastError}`);
 }
 
 /** Best-effort, per-instance rate limit. Use a shared store (e.g. Redis) for strict limits. */

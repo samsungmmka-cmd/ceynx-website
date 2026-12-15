@@ -1,5 +1,5 @@
 import { leadSchema } from "@/lib/lead-schema";
-import { insertRow, notifyTeam, rateLimited } from "@/lib/leads-store";
+import { insertRow, rateLimited } from "@/lib/leads-store";
 
 export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -43,17 +43,6 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   }
-
-  await notifyTeam(`New ${lead.kind} enquiry from ${lead.name}: ${lead.interest}`, [
-    ["Name", lead.name],
-    ["Email", lead.email],
-    ["Company", lead.company],
-    ["Phone", lead.phone],
-    ["Interest", lead.interest],
-    ["Budget", lead.budget],
-    ["Message", lead.message],
-    ["Page", lead.pagePath],
-  ], lead.email);
 
   return Response.json({ ok: true });
 }
