@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     );
   }
 
-  await notifyTeam(`New ${lead.kind} enquiry: ${lead.interest}`, [
+  await notifyTeam(`New ${lead.kind} enquiry from ${lead.name}: ${lead.interest}`, [
     ["Name", lead.name],
     ["Email", lead.email],
     ["Company", lead.company],
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     ["Budget", lead.budget],
     ["Message", lead.message],
     ["Page", lead.pagePath],
-  ]);
+  ], lead.email);
 
   return Response.json({ ok: true });
 }
